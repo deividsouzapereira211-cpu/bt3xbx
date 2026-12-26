@@ -1,0 +1,32 @@
+name: Compilar BT3 PS3
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: ps3dev/ps3dev:latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Baixar código do repositório
+        uses: actions/checkout@v4
+
+      - name: Verificar Makefile do port PS3
+        run: |
+          if [ ! -f port/ps3/Makefile ]; then
+            echo "port/ps3/Makefile não existe"
+            exit 1
+          fi
+
+      - name: Compilar para PS3
+        env:
+          PS3DEV: /usr/local/ps3dev
+          PSL1GHT: /usr/local/ps3dev
+        run: |
+          export PATH="$PATH:$PS3DEV/bin:$PS3DEV/ppu/bin:$PS3DEV/spu/bin"
+          make -C port/ps3
