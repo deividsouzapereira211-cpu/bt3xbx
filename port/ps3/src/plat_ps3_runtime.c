@@ -113,3 +113,28 @@ void *Port_GameBigAlloc(size_t size) { return Port_LowAlloc(size); }
 void Port_GameBigFree(void *ptr) { (void)ptr; }
 void Port_LowFree(void *ptr) { (void)ptr; }
 void GsGpu_Shutdown(void) {}
+
+/* Blindagem global de ponteiros < 4 GB (arena 32-bit safe no Cell PPU 64-bit) */
+static uint8_t *sWrapArena = NULL;
+static size_t   sWrapOff   = 0;
+static const size_t WRAP_CAP = 32 * 1024 * 1024;
+
+void *__wrap_memalign(size_t alignment, size_t size) {
+    size_t got = 0;
+    if (!sWrapArena && alloc_under_4gb(WRAP_CAP, &sWrapArena, &got)) memset(sWrapArena, 0, WRAP_CAP);
+    if (alignment < 16) alignment = 16;
+    if (size == 0) size = 16;
+    size_t cur = (size_t)(uintptr_t)sWrapArena + sWrapOff;
+    size_t aligned = (cur + (alignment - 1u)) & ~(alignment - 1u);
+    size_t new_off = (aligned - (size_t)(uintptr_t)sWrapArena) + size;
+    if (sWrapArena && new_off <= WRAP_CAP) {
+        sWrapOff = (new_off + 15u) & ~15u;
+        return (void *)(uintptr_t)aligned;
+    }
+    return NULL;
+}
+
+void *__wrap_malloc(size_t size) { return __wrap_memalign(16, size); }
+void *__wrap_calloc(size_t n, size_t s) { size_t t = n * s; void *p = __wrap_memalign(16, t); if (p) memset(p, 0, t); return p; }
+void *__wrap_realloc(void *ptr, size_t size) { void *n = __wrap_memalign(16, size); if (n && ptr) memcpy(n, ptr, size); return n; }
+void  __wrap_free(void *ptr) { (void)ptr; }

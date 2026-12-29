@@ -391,3 +391,10 @@ GsBackend sPs3Backend = {
 };
 
 int GsGpu_Init_PS3(void) { return rsx_init(); }
+
+int GsGpu_Init(void) { return rsx_init(); }
+void GsGpu_Shutdown(void) {}
+void GsGpu_Present(void) { Rsx_PresentRaw(); }
+void GsGpu_Flush(void) {}
+void GsGpu_BeginFrame(void) {}
+void GsGpu_EndFrame(void) { Rsx_PresentRaw(); }

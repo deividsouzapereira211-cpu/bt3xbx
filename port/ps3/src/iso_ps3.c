@@ -9,6 +9,7 @@
 #include <sys/stat.h>
 #include <sys/thread.h>
 #include <sys/mutex.h>
+#include <lv2/sysfs.h>
 #include <io/pad.h>
 #include "iso_instalar_ps3.h"
 #include "iso_tela_ps3.h"
@@ -20,7 +21,7 @@ extern void Rsx_PresentRaw(void);
 #define MARCA_TAM 512
 
 typedef struct { int lido; uint64_t ini; uint32_t n; uint32_t *tab; } AfsPs3;
-static FILE *sIsoFp = NULL;
+static int sIsoFd = -1;
 static sys_mutex_t sIsoMtx = 0;
 static int sMtxOk = 0;
 static uint64_t sVolumeTam = 0;
@@ -31,18 +32,21 @@ static uint32_t le32(const uint8_t *p) { return (uint32_t)p[0] | ((uint32_t)p[1]
 static uint32_t be32(const uint8_t *p) { return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | (uint32_t)p[3]; }
 
 static int iso_ler_raw(uint64_t pos, void *buf, size_t n) {
-    size_t got;
-    if (!sIsoFp) return 0;
+    uint64_t cur = 0, got = 0;
+    if (sIsoFd < 0) return 0;
     if (!sMtxOk) {
         sys_mutex_attr_t a; memset(&a, 0, sizeof(a));
         a.attr_protocol = SYS_MUTEX_PROTOCOL_FIFO;
         sysMutexCreate(&sIsoMtx, &a); sMtxOk = 1;
     }
     sysMutexLock(sIsoMtx, 0);
-    if (fseeko(sIsoFp, (off_t)pos, SEEK_SET) != 0) { sysMutexUnlock(sIsoMtx); return 0; }
-    got = fread(buf, 1, n, sIsoFp);
+    if (sysFsLseek(sIsoFd, (int64_t)pos, SEEK_SET, &cur) != 0 ||
+        sysFsRead(sIsoFd, buf, (uint64_t)n, &got) != 0) {
+        sysMutexUnlock(sIsoMtx);
+        return 0;
+    }
     sysMutexUnlock(sIsoMtx);
-    return got == n;
+    return got == (uint64_t)n;
 }
 
 static int registro_valido(const uint8_t *r, uint32_t disp) {
@@ -115,21 +119,20 @@ static AfsPs3 *afs_carregar(int idx) {
 
 int abrir_iso_convertida(const char *path) {
     uint8_t pvd[SETOR], marca[MARCA_TAM]; int i;
-    if (sIsoFp) { fclose(sIsoFp); sIsoFp = NULL; }
+    if (sIsoFd >= 0) { sysFsClose(sIsoFd); sIsoFd = -1; }
     for (i = 0; i < 3; i++) { free(sAfs[i].tab); memset(&sAfs[i], 0, sizeof(AfsPs3)); }
-    sIsoFp = fopen(path, "rb");
-    if (!sIsoFp) return 0;
-    if (!iso_ler_raw(16ULL * SETOR, pvd, SETOR) || memcmp(pvd, "\1CD001\1", 7) != 0) { fclose(sIsoFp); sIsoFp = NULL; return 0; }
+    if (sysFsOpen(path, SYS_O_RDONLY, &sIsoFd, NULL, 0) != 0) { sIsoFd = -1; return 0; }
+    if (!iso_ler_raw(16ULL * SETOR, pvd, SETOR) || memcmp(pvd, "\1CD001\1", 7) != 0) { sysFsClose(sIsoFd); sIsoFd = -1; return 0; }
     sVolumeTam = (uint64_t)le32(pvd + 80) * SETOR;
     sRaizLba = le32(pvd + 158); sRaizTam = le32(pvd + 166);
-    if (!iso_ler_raw(MARCA_POS, marca, MARCA_TAM) || memcmp(marca, "BT3X360-ISO\0\0\0\0\0", 16) != 0) { fclose(sIsoFp); sIsoFp = NULL; return 0; }
+    if (!iso_ler_raw(MARCA_POS, marca, MARCA_TAM) || memcmp(marca, "BT3X360-ISO\0\0\0\0\0", 16) != 0) { sysFsClose(sIsoFd); sIsoFd = -1; return 0; }
     for (i = 0; i < 3; i++) afs_carregar(i);
     return (sAfs[0].tab != NULL && sAfs[1].tab != NULL && sAfs[2].tab != NULL);
 }
 
 static int resolver_rel(const char *rel, uint64_t *ini, long *tam) {
     int part = 0, ent = 0; char ext[8] = {0};
-    if (!sIsoFp || !rel) return 0;
+    if (sIsoFd < 0 || !rel) return 0;
     if (strncmp(rel, "disc/", 5) == 0) return iso_achar(rel + 5, ini, tam) > 0;
     if (sscanf(rel, "pzs3us%1d/%5d.%3s", &part, &ent, ext) == 3 && part >= 0 && part <= 2 && strcmp(ext, "bin") == 0) {
         AfsPs3 *a = afs_carregar(part);
@@ -164,9 +167,9 @@ static uint32_t ps3_ticks_ms(void) {
 static unsigned ps3_pad_ler(int porta) {
     padInfo pi; padData pd; unsigned m = 0;
     ioPadGetInfo(&pi);
-    if (porta >= 7 || !pi.status[porta] || ioPadGetData(porta, &pd) != 0) return 0;
-    if (pd.BTN_LEFT || pd.ANA_L_H < 0x40) m |= PAD_ESQ;
-    if (pd.BTN_RIGHT || pd.ANA_L_H > 0xC0) m |= PAD_DIR;
+    if (porta >= 7 || !pi.status[porta] || ioPadGetData(porta, &pd) != 0 || pd.len == 0) return 0;
+    if (pd.BTN_LEFT || pd.ANA_L_H < 0x20) m |= PAD_ESQ;
+    if (pd.BTN_RIGHT || pd.ANA_L_H > 0xE0) m |= PAD_DIR;
     if (pd.BTN_CROSS) m |= PAD_X;
     if (pd.BTN_CIRCLE) m |= PAD_O;
     return m;
@@ -221,9 +224,11 @@ static int executar_conversao_x360_ui(const char *origem) {
         ps3_caixa("ISO READY", "CONVERSION COMPLETE. STARTING DRAGON BALL Z BUDOKAI TENKAICHI 3.", 0);
         return 1;
     }
-    ps3_caixa(arg.resultado == IC_ESPACO ? "NOT ENOUGH SPACE" : "CONVERSION FAILED",
-              arg.resultado == IC_ESPACO ? "FREE AT LEAST 3 GB IN DEV HDD0 AND TRY AGAIN."
-              : "THE ISO COULD NOT BE CONVERTED. CHECK YOUR ORIGINAL USA SLUS-21678 DISC IMAGE AND TRY AGAIN.", 0);
+    {
+        char detalhe[320];
+        snprintf(detalhe, sizeof(detalhe), "CODE %d: %s", arg.resultado, arg.erro[0] ? arg.erro : "UNKNOWN ERROR");
+        ps3_caixa("CONVERSION FAILED", detalhe, 0);
+    }
     return 0;
 }
 
@@ -233,7 +238,7 @@ int IsoPs3_Preparar(void) {
         "/dev_hdd0/game/BT3PS3000/USRDIR/bt3.iso",
         "/dev_hdd0/PS2ISO/bt3.iso",
         "/dev_usb000/bt3.iso",
-        "/dev_usb001/bt3.iso"
+        "/dev_usb001/bt3.iso", "/host_root/storage/emulated/0/ps2 games/bt3.iso"
     };
     int i;
     if (abrir_iso_convertida(PS3_ISO_DESTINO)) return 1;

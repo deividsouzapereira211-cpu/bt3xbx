@@ -100,7 +100,7 @@ def main():
         ROOT / "port/src/plat_sndstate.c", ROOT / "port/src/plat_songs.c",
         ROOT / "port/src/plat_stages.c", ROOT / "port/src/plat_stub.c",
         ROOT / "port/src/plat_sys.c", ROOT / "port/src/softfloat_ps2.c",
-        ROOT / "port/src/gs/gs_core.c", ROOT / "port/src/gs/gs_draw.c", ROOT / "port/src/gs/gs_vu1.c",
+        ROOT / "port/src/gs/gs_core.c", ROOT / "port/src/gs/gs_vu1.c",
         ROOT / "port/src/gs/gs_sony.c",
         ROOT / "port/src/gs/snd_adx.c", ROOT / "port/src/gs/snd_se.c",
         ROOT / "port/x360/src/som/som_nucleo.c",
@@ -160,7 +160,7 @@ def main():
         cmd = [PPU_GCC] + MACHDEP + [
             f"-L{PSL1GHT}/ppu/lib", f"-L{PS3DEV}/ppu/lib",
             f"-Wl,-Map,{BUILD}/bt3_ps3.map",
-            "-Wl,--wrap=main", "-Wl,--wrap=exit", "-Wl,--wrap=Gfx_SetDisplayRegs", "-Wl,--wrap=Dma_SendGif", "-Wl,--wrap=IopHeap_Alloc", "-Wl,--wrap=IopHeap_Free", "-Wl,--wrap=sceSifCallRpc", "-Wl,--wrap=sceSifSetDma", "-Wl,--wrap=func_00296B48", "-Wl,--wrap=Snd_RpcInit", "-Wl,--wrap=Dma_SendGifChain", "-Wl,--wrap=Dma_SendVif1", "-Wl,--wrap=sceGsSyncPath", "-Wl,--wrap=sceGsSyncV", "-Wl,--wrap=sceGsResetPath", "-Wl,--defsym=D_3BE71C=0x3BE71C",
+            "-Wl,--wrap=main", "-Wl,--wrap=malloc", "-Wl,--wrap=calloc", "-Wl,--wrap=realloc", "-Wl,--wrap=memalign", "-Wl,--wrap=free", "-Wl,--wrap=exit", "-Wl,--wrap=Gfx_SetDisplayRegs", "-Wl,--wrap=Dma_SendGif", "-Wl,--wrap=IopHeap_Alloc", "-Wl,--wrap=IopHeap_Free", "-Wl,--wrap=sceSifCallRpc", "-Wl,--wrap=sceSifSetDma", "-Wl,--wrap=func_00296B48", "-Wl,--wrap=Snd_RpcInit", "-Wl,--wrap=Dma_SendGifChain", "-Wl,--wrap=Dma_SendVif1", "-Wl,--wrap=sceGsSyncPath", "-Wl,--wrap=sceGsSyncV", "-Wl,--wrap=sceGsResetPath", "-Wl,--defsym=D_3BE71C=0x3BE71C",
             "-Wl,--wrap=Progress_Main", "-Wl,--allow-multiple-definition",
             f"@{rsp}"
         ] + extra_objs + ["-lrsx", "-lgcm_sys", "-laudio", "-lrt", "-llv2", "-lio", "-lsysutil", "-lsysmodule", "-lsysfs", "-lm", "-o", str(elf)]
