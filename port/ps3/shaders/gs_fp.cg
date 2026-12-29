@@ -31,9 +31,9 @@ void main(
         float ag = floor(a * 128.0 + 0.5);
         int f = int(mode.w - 0.5);
         float ref = misc.x;
-        bool pass = (f == 0) ? false : (f == 1) ? true : (f == 2) ? (ag < ref) : (f == 3) ? (ag <= ref) :
+        bool p_pass = (f == 0) ? false : (f == 1) ? true : (f == 2) ? (ag < ref) : (f == 3) ? (ag <= ref) :
                     (f == 4) ? (abs(ag - ref) < 0.5) : (f == 5) ? (ag >= ref) : (f == 6) ? (ag > ref) : (abs(ag - ref) >= 0.5);
-        if (!pass) discard;
+        if (!p_pass) discard;
     }
     outColor = float4(clamp(rgb, 0.0, 1.0), clamp(a, 0.0, 1.0));
 }

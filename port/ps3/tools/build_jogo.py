@@ -101,7 +101,7 @@ def main():
         ROOT / "port/src/plat_stages.c", ROOT / "port/src/plat_stub.c",
         ROOT / "port/src/plat_sys.c", ROOT / "port/src/softfloat_ps2.c",
         ROOT / "port/src/gs/gs_core.c", ROOT / "port/src/gs/gs_vu1.c",
-        ROOT / "port/src/gs/gs_sony.c",
+        ROOT / "port/src/plat_movie.c", ROOT / "port/src/gs/gs_sony.c", ROOT / "port/src/gs/gs_draw.c",
         ROOT / "port/src/gs/snd_adx.c", ROOT / "port/src/gs/snd_se.c",
         ROOT / "port/x360/src/som/som_nucleo.c",
     ]
@@ -137,7 +137,7 @@ def main():
         objs.append(str(o))
 
     print("4/5 Compilando camada PS3 (port/ps3/src/*.c)...")
-    for f in sorted((ROOT / "port/ps3/src").glob("*.c")):
+    for f in sorted((ROOT / "port/ps3/src").rglob("*.c")):
         o = OBJ / ("ps3_" + f.stem + ".o")
         cmd = [PPU_GCC, "-std=gnu99", "-c"] + COMMON_FLAGS + [
             "-Iinclude", "-Iport/include", "-Iport/ps3/include", "-Iport/build/ps3_shaders", "-Iport/x360/conv", "-Iport/x360/src/som", "-Iport/src", "-Iport/src/gs", "-Iport/ps3/include", "-Iport/build/ps3_shaders", "-Iport/x360/conv"

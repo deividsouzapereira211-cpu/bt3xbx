@@ -287,7 +287,7 @@ void rsx_log(const char *m) {
     if (f) { fprintf(f, "  [RSX] %s\n", m); fclose(f); }
 }
 
-static int rsx_init(void) {
+int rsx_init(void) {
     videoResolution res; videoConfiguration vcfg; videoState vstate;
     uint32_t fpSize = 0, vpSize = 0; uint8_t whitePx[16]; int i;
     u32 hostMemId = 0;
@@ -345,7 +345,7 @@ static int rsx_init(void) {
 
     sFpProg = (rsxFragmentProgram *)gs_fp_bin;
     { void *uc = NULL; rsxFragmentProgramGetUCode(sFpProg, &uc, &fpSize); sFpBuf = (uint8_t *)rsxMemalign(64, fpSize); memcpy(sFpBuf, uc, fpSize); rsxAddressToOffset(sFpBuf, &sFpOff); }
-    sFpTexUnit = rsxFragmentProgramGetAttribIndex(sFpProg, "tex");
+    sFpTexUnit = 0;
     cFpMode = rsxFragmentProgramGetConst(sFpProg, "mode"); cFpMisc = rsxFragmentProgramGetConst(sFpProg, "misc"); cFpRect = rsxFragmentProgramGetConst(sFpProg, "rect");
 
     sWhiteTexId = rsx_tex_create(2, 2, 0);
@@ -392,9 +392,16 @@ GsBackend sPs3Backend = {
 
 int GsGpu_Init_PS3(void) { return rsx_init(); }
 
-int GsGpu_Init(void) { return rsx_init(); }
-void GsGpu_Shutdown(void) {}
+int GsGpu_Init_Legacy(void) { return rsx_init(); }
+void GsGpu_Shutdown_Legacy(void) {}
 void GsGpu_Present(void) { Rsx_PresentRaw(); }
 void GsGpu_Flush(void) {}
 void GsGpu_BeginFrame(void) {}
 void GsGpu_EndFrame(void) { Rsx_PresentRaw(); }
+
+uint32_t *Rsx_GetFb(int *w, int *h) {
+    if (!sCtx) return NULL;
+    if (w) *w = (int)sDispW;
+    if (h) *h = (int)sDispH;
+    return sColorBuf[sCurrFb];
+}
