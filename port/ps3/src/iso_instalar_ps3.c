@@ -9,9 +9,19 @@
 #include "iso_conv.h"
 #include "iso_instalar_ps3.h"
 
+#define MAX_META 16
+typedef struct {
+    conv_u32 pos;
+    unsigned n;
+    conv_u8 *buf;
+} MetaPs3;
+
 typedef struct {
     int fd_orig;
     int fd_tmp;
+    int fluxo;
+    MetaPs3 meta[MAX_META];
+    unsigned nmeta;
     char dir_base[512];
     char path_tmp[512];
     char path_dst[512];
@@ -36,18 +46,54 @@ static void ps3_categorias(void *ctx, const IcContas *c) {
 static int ps3_tamanho(void *ctx, int ler_origem, conv_u32 *bytes_out) {
     InstalarPs3 *c = (InstalarPs3 *)ctx;
     int fd = ler_origem ? c->fd_orig : c->fd_tmp;
-    sysFSStat st;
-    if (fd < 0 || sysFsFstat(fd, &st) != 0) return 0;
-    *bytes_out = (conv_u32)st.st_size;
+    uint64_t end_pos = 0, cur_pos = 0;
+    if (fd < 0) return 0;
+    if (sysFsLseek(fd, 0, SEEK_END, &end_pos) != 0) return 0;
+    sysFsLseek(fd, 0, SEEK_SET, &cur_pos);
+    if (end_pos > 0xFFFFFFFFULL) return 0;
+    *bytes_out = (conv_u32)end_pos;
     return 1;
 }
 
-static int ps3_ler(void *ctx, int ler_origem, conv_u32 pos_bytes, void *buf, unsigned tam_bytes) {
-    InstalarPs3 *c = (InstalarPs3 *)ctx;
+static int ler_direto(InstalarPs3 *c, int ler_origem, conv_u32 pos_bytes, void *buf, unsigned tam_bytes) {
     int fd = ler_origem ? c->fd_orig : c->fd_tmp;
     uint64_t pos = 0, got = 0;
     if (fd < 0 || sysFsLseek(fd, (int64_t)(uint64_t)pos_bytes, SEEK_SET, &pos) != 0) return 0;
     return (sysFsRead(fd, buf, (uint64_t)tam_bytes, &got) == 0 && got == (uint64_t)tam_bytes);
+}
+
+static int ps3_ler(void *ctx, int ler_origem, conv_u32 pos_bytes, void *buf, unsigned tam_bytes) {
+    InstalarPs3 *c = (InstalarPs3 *)ctx;
+    unsigned i;
+    conv_u8 *dest = (conv_u8 *)buf;
+    if (ler_origem == 1) return ler_direto(c, 1, pos_bytes, buf, tam_bytes);
+    if (!c->fluxo) {
+        MetaPs3 *m;
+        for (i = 0; i < c->nmeta; i++) {
+            if (c->meta[i].pos == pos_bytes && c->meta[i].n == tam_bytes) {
+                memcpy(buf, c->meta[i].buf, tam_bytes);
+                return 1;
+            }
+        }
+        if (c->nmeta == MAX_META || tam_bytes > 1024U * 1024U) return 0;
+        m = &c->meta[c->nmeta];
+        m->buf = (conv_u8 *)malloc(tam_bytes);
+        if (!m->buf) return 0;
+        m->pos = pos_bytes;
+        m->n = tam_bytes;
+        c->nmeta++;
+        if (!ler_direto(c, 0, pos_bytes, m->buf, tam_bytes)) return 0;
+        memcpy(buf, m->buf, tam_bytes);
+        return 1;
+    }
+    if (!ler_direto(c, 0, pos_bytes, dest, tam_bytes)) return 0;
+    for (i = 0; i < c->nmeta; i++) {
+        const MetaPs3 *m = &c->meta[i];
+        conv_u32 a = m->pos > pos_bytes ? m->pos : pos_bytes;
+        conv_u32 b = (m->pos + m->n < pos_bytes + tam_bytes) ? (m->pos + m->n) : (pos_bytes + tam_bytes);
+        if (a < b && memcmp(dest + (a - pos_bytes), m->buf + (a - m->pos), b - a) != 0) return 0;
+    }
+    return 1;
 }
 
 static int ps3_antecipar(void *ctx, int ler_origem, conv_u32 pos_bytes, void *buf, unsigned tam_bytes) {
@@ -109,7 +155,9 @@ static int ps3_iniciar(void *ctx) {
     if (sysFsOpen(c->path_tmp, SYS_O_WRONLY | SYS_O_CREAT | SYS_O_TRUNC, &c->fd_tmp, NULL, 0) != 0) return 0;
     sysFsClose(c->fd_tmp);
     c->fd_tmp = -1;
-    return sysFsOpen(c->path_tmp, SYS_O_RDWR, &c->fd_tmp, NULL, 0) == 0;
+    if (sysFsOpen(c->path_tmp, SYS_O_RDWR, &c->fd_tmp, NULL, 0) != 0) return 0;
+    c->fluxo = 1;
+    return 1;
 }
 
 static int ps3_reabrir(void *ctx) {
@@ -118,10 +166,21 @@ static int ps3_reabrir(void *ctx) {
     return sysFsOpen(c->path_tmp, SYS_O_RDONLY, &c->fd_tmp, NULL, 0) == 0;
 }
 
-static int ps3_conferir_indices(void *ctx, conv_u32 offset_setor) {
+static int ps3_conferir_indices(void *ctx, conv_u32 *relidos) {
     InstalarPs3 *c = (InstalarPs3 *)ctx;
-    uint8_t sec[2048];
-    return ps3_ler(c, 0, offset_setor, sec, 1);
+    conv_u8 buf[2048];
+    unsigned i;
+    for (i = 0; i < c->nmeta; i++) {
+        const MetaPs3 *m = &c->meta[i];
+        unsigned p = 0;
+        while (p < m->n) {
+            unsigned z = (m->n - p > sizeof(buf)) ? sizeof(buf) : (m->n - p);
+            if (!ler_direto(c, 1, m->pos + p, buf, z) || memcmp(buf, m->buf + p, z) != 0) return 0;
+            p += z;
+            if (relidos) *relidos += z;
+        }
+    }
+    return 1;
 }
 
 static int ps3_publicar(void *ctx) {
@@ -151,6 +210,7 @@ int Ps3IsoInstalar_Executar(const char *origem, const char *dir_base, char *erro
     IsoConvIO io;
     conv_u8 selo[IC_MARCA_TAM];
     const char *base = dir_base ? dir_base : "/dev_hdd0/game/BT3PS3000/USRDIR";
+    unsigned i;
     int r;
 
     memset(&ctx, 0, sizeof(ctx));
@@ -158,7 +218,7 @@ int Ps3IsoInstalar_Executar(const char *origem, const char *dir_base, char *erro
     ctx.fd_tmp = -1;
     snprintf(ctx.dir_base, sizeof(ctx.dir_base), "%s", base);
     snprintf(ctx.path_tmp, sizeof(ctx.path_tmp), "%s/" IC_TEMP, base);
-    snprintf(ctx.path_dst, sizeof(ctx.path_dst), "%s/%s", IC_DESTINO, base);
+    snprintf(ctx.path_dst, sizeof(ctx.path_dst), "%s/%s", base, IC_DESTINO);
 
     s_fase = 0;
     s_pct = 0;
@@ -195,6 +255,7 @@ int Ps3IsoInstalar_Executar(const char *origem, const char *dir_base, char *erro
     memcpy(selo, "BT3X360-ISO", 11);
 
     r = IsoConv_Executar(&io, selo, erro_out, erro_tam);
+    for (i = 0; i < ctx.nmeta; i++) free(ctx.meta[i].buf);
     if (ctx.fd_orig >= 0) sysFsClose(ctx.fd_orig);
     if (ctx.fd_tmp >= 0) sysFsClose(ctx.fd_tmp);
     if (r == IC_OK) { s_fase = IC_PUBLICAR; s_pct = 100; }

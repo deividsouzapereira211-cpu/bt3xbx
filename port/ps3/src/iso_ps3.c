@@ -11,6 +11,7 @@
 #include <sys/mutex.h>
 #include <lv2/sysfs.h>
 #include <io/pad.h>
+#include <sysutil/sysutil.h>
 #include "iso_instalar_ps3.h"
 #include "iso_tela_ps3.h"
 
@@ -188,7 +189,7 @@ static int ps3_caixa(const char *titulo, const char *msg, int dois) {
             else if (borda & PAD_O) escolha = dois ? 1 : 0;
         }
         ps3_telaPergunta("DEV", titulo, msg, dois ? "CONVERT" : "OK", dois ? "CANCEL" : NULL, sel);
-        Rsx_PresentRaw(); usleep(16000);
+        sysUtilCheckCallback(); Rsx_PresentRaw(); usleep(16000);
     }
     return escolha;
 }
@@ -211,7 +212,7 @@ static int executar_conversao_x360_ui(const char *origem) {
         Ps3TelaEstado e; memset(&e, 0, sizeof(e));
         Ps3IsoInstalar_Progresso(&e.fase, &e.pc); Ps3IsoInstalar_Contas(&e.c);
         e.ms = ps3_ticks_ms() - inicio;
-        ps3_telaDesenhar(&e, "DEV"); Rsx_PresentRaw(); usleep(33000);
+        ps3_telaDesenhar(&e, "DEV"); sysUtilCheckCallback(); Rsx_PresentRaw(); usleep(33000);
     }
     fim = ps3_ticks_ms(); uint64_t ret = 0; sysThreadJoin(tid, &ret);
     {
