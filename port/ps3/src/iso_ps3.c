@@ -197,7 +197,7 @@ typedef struct { char origem[256]; char erro[240]; volatile int concluido; volat
 static void conv_fn(uint64_t a) {
     ConvArg *p = (ConvArg *)(uintptr_t)a;
     p->resultado = Ps3IsoInstalar_Executar(p->origem, "/dev_hdd0/game/BT3PS3000/USRDIR", p->erro, sizeof(p->erro));
-    p->concluido = 1; sysThreadExit(0);
+    __sync_synchronize(); p->concluido = 1; __sync_synchronize(); sysThreadExit(0);
 }
 
 static int executar_conversao_x360_ui(const char *origem) {
@@ -207,7 +207,7 @@ static int executar_conversao_x360_ui(const char *origem) {
     memset(&arg, 0, sizeof(arg)); snprintf(arg.origem, sizeof(arg.origem), "%s", origem);
     inicio = ps3_ticks_ms(); if (!inicio) inicio = 1;
     if (sysThreadCreate(&tid, conv_fn, (uint64_t)(uintptr_t)&arg, 1002, 512 * 1024, THREAD_JOINABLE, "bt3_conv") != 0) return 0;
-    while (!arg.concluido) {
+    while (1) { __sync_synchronize(); if (arg.concluido) break;
         Ps3TelaEstado e; memset(&e, 0, sizeof(e));
         Ps3IsoInstalar_Progresso(&e.fase, &e.pc); Ps3IsoInstalar_Contas(&e.c);
         e.ms = ps3_ticks_ms() - inicio;

@@ -33,36 +33,33 @@ static void ps3_categorias(void *ctx, const IcContas *c) {
     if (c) memcpy(&s_contas, c, sizeof(IcContas));
 }
 
-static int ps3_tamanho(void *ctx, conv_u32 *setores) {
+static int ps3_tamanho(void *ctx, int ler_origem, conv_u32 *bytes_out) {
     InstalarPs3 *c = (InstalarPs3 *)ctx;
+    int fd = ler_origem ? c->fd_orig : c->fd_tmp;
     sysFSStat st;
-    if (c->fd_orig < 0 || sysFsFstat(c->fd_orig, &st) != 0) return 0;
-    *setores = (conv_u32)(st.st_size / 2048ULL);
+    if (fd < 0 || sysFsFstat(fd, &st) != 0) return 0;
+    *bytes_out = (conv_u32)st.st_size;
     return 1;
 }
 
-static int ps3_ler(void *ctx, int ler_origem, conv_u32 setor, void *buf, unsigned n_setores) {
+static int ps3_ler(void *ctx, int ler_origem, conv_u32 pos_bytes, void *buf, unsigned tam_bytes) {
     InstalarPs3 *c = (InstalarPs3 *)ctx;
     int fd = ler_origem ? c->fd_orig : c->fd_tmp;
-    uint64_t off = (uint64_t)setor * 2048ULL;
-    uint64_t bytes = (uint64_t)n_setores * 2048ULL;
     uint64_t pos = 0, got = 0;
-    if (fd < 0 || sysFsLseek(fd, (int64_t)off, SEEK_SET, &pos) != 0) return 0;
-    return (sysFsRead(fd, buf, bytes, &got) == 0 && got == bytes);
+    if (fd < 0 || sysFsLseek(fd, (int64_t)(uint64_t)pos_bytes, SEEK_SET, &pos) != 0) return 0;
+    return (sysFsRead(fd, buf, (uint64_t)tam_bytes, &got) == 0 && got == (uint64_t)tam_bytes);
 }
 
-static int ps3_antecipar(void *ctx, int ler_origem, conv_u32 setor, void *buf, unsigned n_setores) {
-    return ps3_ler(ctx, ler_origem, setor, buf, n_setores);
+static int ps3_antecipar(void *ctx, int ler_origem, conv_u32 pos_bytes, void *buf, unsigned tam_bytes) {
+    return ps3_ler(ctx, ler_origem, pos_bytes, buf, tam_bytes);
 }
 static int ps3_esperar_leitura(void *ctx) { (void)ctx; return 1; }
 
-static int ps3_enviar(void *ctx, conv_u32 setor, const void *buf, unsigned n_setores) {
+static int ps3_enviar(void *ctx, conv_u32 pos_bytes, const void *buf, unsigned tam_bytes) {
     InstalarPs3 *c = (InstalarPs3 *)ctx;
-    uint64_t off = (uint64_t)setor * 2048ULL;
-    uint64_t bytes = (uint64_t)n_setores * 2048ULL;
     uint64_t pos = 0, put = 0;
-    if (c->fd_tmp < 0 || sysFsLseek(c->fd_tmp, (int64_t)off, SEEK_SET, &pos) != 0) return 0;
-    return (sysFsWrite(c->fd_tmp, buf, bytes, &put) == 0 && put == bytes);
+    if (c->fd_tmp < 0 || sysFsLseek(c->fd_tmp, (int64_t)(uint64_t)pos_bytes, SEEK_SET, &pos) != 0) return 0;
+    return (sysFsWrite(c->fd_tmp, buf, (uint64_t)tam_bytes, &put) == 0 && put == (uint64_t)tam_bytes);
 }
 static int ps3_esperar_gravacao(void *ctx) { (void)ctx; return 1; }
 
