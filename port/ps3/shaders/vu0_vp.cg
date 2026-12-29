@@ -1,0 +1,44 @@
+
+void main(
+    float4 inPos : POSITION,
+    float4 inNormal : NORMAL,
+    float4 inSt : TEXCOORD0,
+    uniform float4x4 boneA,
+    uniform float4x4 boneB,
+    uniform float4 pivotA,
+    uniform float4 pivotB,
+    uniform float4x4 screen,
+    uniform float4 light,
+    uniform float4 color0,
+    uniform float4 color1,
+    uniform float4 misc,
+    uniform float4 light2,
+    out float4 outPos : POSITION,
+    out float4 outColor : COLOR0,
+    out float3 outStq : TEXCOORD0
+) {
+    float w = (misc.w == 4.0) ? 1.0 : inPos.w;
+    float3 pa = mul(boneA, float4(inPos.xyz - pivotA.xyz, 1.0)).xyz;
+    float3 pb = mul(boneB, float4(inPos.xyz - pivotB.xyz, 1.0)).xyz;
+    float4 s = mul(screen, float4(lerp(pb, pa, w), 1.0));
+    if (misc.w == 2.0 && s.w < 0.0) s = -s;
+    float z = 1.0 - (s.z / misc.z);
+    if (misc.w == 2.0) z = clamp(z, 0.0, s.w);
+    outPos = float4((s.x - misc.x * s.w) / 512.0 - s.w, s.w - (s.y - misc.y * s.w) / 512.0, z, s.w);
+    if (misc.w == 5.0) {
+        float4 n1 = float4(inNormal.xyz, 1.0);
+        outColor = color1 / 255.0;
+        outStq = float3(dot(light, n1) * 0.5 + 0.5, dot(light2, n1) * 0.5 + 0.5, 1.0);
+    } else if (misc.w >= 3.0) {
+        outColor = clamp(floor(float4(inNormal.rgb, (misc.w == 4.0) ? color0.a : inNormal.a)), 0.0, 255.0) / 255.0;
+        outStq = float3(inSt.xy, 1.0);
+    } else if (misc.w != 1.0) {
+        outColor = color0 / 255.0;
+        outStq = float3(inSt.xy, 1.0);
+    } else {
+        float na = dot(light.xyz, mul((float3x3)boneA, inNormal.xyz));
+        float nb = dot(light.xyz, mul((float3x3)boneB, inNormal.xyz));
+        outColor = color1 / 255.0;
+        outStq = float3((lerp(nb, na, w) + light.w) * 0.5 + 0.5, 0.0, 1.0);
+    }
+}

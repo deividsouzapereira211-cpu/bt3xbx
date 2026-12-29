@@ -1,0 +1,13 @@
+
+void main(
+    float3 inPos : POSITION,
+    float4 inColor : COLOR0,
+    float3 inStq : TEXCOORD0,
+    out float4 outPos : POSITION,
+    out float4 outColor : COLOR0,
+    out float3 outStq : TEXCOORD0
+) {
+    outPos = float4(inPos.x / 512.0 - 1.0, 1.0 - inPos.y / 512.0, 1.0 - inPos.z, 1.0);
+    outColor = inColor;
+    outStq = inStq;
+}

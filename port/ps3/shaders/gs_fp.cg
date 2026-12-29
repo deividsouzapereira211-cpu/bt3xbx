@@ -1,0 +1,39 @@
+
+void main(
+    float4 vColor : COLOR0,
+    float3 vStq : TEXCOORD0,
+    uniform sampler2D tex : TEXUNIT0,
+    uniform float4 mode,
+    uniform float4 misc,
+    uniform float4 rect,
+    out float4 outColor : COLOR0
+) {
+    float k = 255.0 / 128.0;
+    float3 rgb = vColor.rgb;
+    float a = vColor.a * k;
+    if (mode.x > 0.5) {
+        float2 uv = vStq.xy / max(vStq.z, 1e-6);
+        if (mode.x > 1.5 && mode.x < 2.5) uv = clamp(uv, rect.xy, rect.zw);
+        float4 t = tex2D(tex, uv);
+        if (mode.x < 1.5 || mode.x > 2.5) t.a *= k;
+        if (mode.y < 0.5) {
+            rgb = t.rgb * vColor.rgb * k;
+            if (mode.z > 0.5) a = t.a * a;
+        } else if (mode.y < 1.5) {
+            rgb = t.rgb;
+            if (mode.z > 0.5) a = t.a;
+        } else {
+            rgb = t.rgb * vColor.rgb * k + float3(vColor.a, vColor.a, vColor.a);
+            if (mode.z > 0.5) a = (mode.y < 2.5) ? (t.a + a) : t.a;
+        }
+    }
+    if (mode.w > 0.5) {
+        float ag = floor(a * 128.0 + 0.5);
+        int f = int(mode.w - 0.5);
+        float ref = misc.x;
+        bool pass = (f == 0) ? false : (f == 1) ? true : (f == 2) ? (ag < ref) : (f == 3) ? (ag <= ref) :
+                    (f == 4) ? (abs(ag - ref) < 0.5) : (f == 5) ? (ag >= ref) : (f == 6) ? (ag > ref) : (abs(ag - ref) >= 0.5);
+        if (!pass) discard;
+    }
+    outColor = float4(clamp(rgb, 0.0, 1.0), clamp(a, 0.0, 1.0));
+}
