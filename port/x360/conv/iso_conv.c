@@ -427,10 +427,10 @@ fim:
     for (i = 0; i < 3; i++)
         if (buf[i])
             io->liberar(buf[i]);
-    free(feito);
-    free(e);
-    free(v);
-    free(l);
+    if (feito) io->liberar(feito);
+    if (e) io->liberar(e);
+    if (v) io->liberar(v);
+    if (l) io->liberar(l);
     if (nmsg) {
         strncpy(erro, msg, nmsg - 1);
         erro[nmsg - 1] = 0;
