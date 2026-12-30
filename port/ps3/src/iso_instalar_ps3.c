@@ -4,6 +4,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <malloc.h>
+#include <sys/memory.h>
 #include <time.h>
 #include <lv2/sysfs.h>
 #include "iso_conv.h"
@@ -131,15 +132,24 @@ static void ps3_hash_saida(void *ctx, conv_u8 out[32]) {
     IsoSha_Final(&sha, out);
 }
 
-static void *ps3_alocar(unsigned n) { return memalign(128, n ? n : 128); }
-static void ps3_liberar(void *p) { free(p); }
+static void *ps3_alocar(unsigned n) {
+    u32 id = 0;
+    size_t sz = (n ? (size_t)n : 65536u);
+    sz = (sz + 65535u) & ~65535u;
+    if (sysMemoryAllocate(sz, SYS_MEMORY_PAGE_SIZE_64K, &id) == 0) return (void *)(uintptr_t)id;
+    return memalign(128, n ? n : 128);
+}
+static void ps3_liberar(void *p) {
+    if (!p) return;
+    if (((uintptr_t)p & 0xFFFFu) == 0 && sysMemoryFree((u32)(uintptr_t)p) == 0) return;
+    free(p);
+}
 
 static conv_u32 ps3_relogio(void *ctx) {
-    struct timespec ts;
+    u64 sec = 0, nsec = 0;
     (void)ctx;
-    if (clock_gettime(CLOCK_MONOTONIC, &ts) == 0)
-        return (conv_u32)((uint64_t)ts.tv_sec * 1000ULL + (uint64_t)ts.tv_nsec / 1000000ULL);
-    return 0;
+    sysGetCurrentTime(&sec, &nsec);
+    return (conv_u32)(sec * 1000ULL + (nsec / 1000000ULL));
 }
 
 static int ps3_espaco(void *ctx) {
@@ -153,10 +163,7 @@ static int ps3_espaco(void *ctx) {
 static int ps3_iniciar(void *ctx) {
     InstalarPs3 *c = (InstalarPs3 *)ctx;
     sysFsUnlink(c->path_tmp);
-    if (sysFsOpen(c->path_tmp, SYS_O_WRONLY | SYS_O_CREAT | SYS_O_TRUNC, &c->fd_tmp, NULL, 0) != 0) return 0;
-    sysFsClose(c->fd_tmp);
-    c->fd_tmp = -1;
-    if (sysFsOpen(c->path_tmp, SYS_O_RDWR, &c->fd_tmp, NULL, 0) != 0) return 0;
+    if (sysFsOpen(c->path_tmp, SYS_O_RDWR | SYS_O_CREAT | SYS_O_TRUNC, &c->fd_tmp, NULL, 0) != 0) return 0;
     c->fluxo = 1;
     return 1;
 }
@@ -188,7 +195,7 @@ static int ps3_publicar(void *ctx) {
     InstalarPs3 *c = (InstalarPs3 *)ctx;
     if (c->fd_tmp >= 0) { sysFsClose(c->fd_tmp); c->fd_tmp = -1; }
     sysFsUnlink(c->path_dst);
-    return sysFsRename(c->path_tmp, c->path_dst) == 0;
+    return rename(c->path_tmp, c->path_dst) == 0;
 }
 
 static void ps3_descartar(void *ctx) {
@@ -202,7 +209,7 @@ void Ps3IsoInstalar_Contas(IcContas *out) { if (out) memcpy(out, &s_contas, size
 int Ps3IsoInstalar_Limpar(const char *dir_base) {
     char tmp[512];
     const char *base = dir_base ? dir_base : "/dev_hdd0/game/BT3PS3000/USRDIR";
-    snprintf(tmp, sizeof(tmp), "%s/" IC_TEMP, base);
+    snprintf(tmp, sizeof(tmp), "%s/bt3.iso.tmp", base);
     return sysFsUnlink(tmp) == 0 ? 1 : 0;
 }
 
@@ -218,14 +225,13 @@ int Ps3IsoInstalar_Executar(const char *origem, const char *dir_base, char *erro
     ctx.fd_orig = -1;
     ctx.fd_tmp = -1;
     snprintf(ctx.dir_base, sizeof(ctx.dir_base), "%s", base);
-    snprintf(ctx.path_tmp, sizeof(ctx.path_tmp), "%s/" IC_TEMP, base);
-    snprintf(ctx.path_dst, sizeof(ctx.path_dst), "%s/%s", base, IC_DESTINO);
+    snprintf(ctx.path_tmp, sizeof(ctx.path_tmp), "%s/bt3.iso.tmp", base);
+    snprintf(ctx.path_dst, sizeof(ctx.path_dst), "%s/bt3.iso", base);
 
     s_fase = 0;
     s_pct = 0;
     memset(&s_contas, 0, sizeof(s_contas));
     s_contas.verif_total_mb = (conv_u32)((uint64_t)IC_TAMANHO / (1024ULL * 1024ULL));
-
     if (sysFsOpen(origem, SYS_O_RDONLY, &ctx.fd_orig, NULL, 0) != 0) {
         if (erro_out && erro_tam) snprintf(erro_out, erro_tam, "NAO FOI POSSIVEL ABRIR A ISO ORIGINAL");
         return IC_ORIGEM;
@@ -251,9 +257,6 @@ int Ps3IsoInstalar_Executar(const char *origem, const char *dir_base, char *erro
     io.descartar = ps3_descartar;
     io.progresso = ps3_progresso;
     io.categorias = ps3_categorias;
-
-    
-
     r = IsoConv_Executar(&io, sIsoSelo, erro_out, erro_tam);
     for (i = 0; i < ctx.nmeta; i++) free(ctx.meta[i].buf);
     if (ctx.fd_orig >= 0) sysFsClose(ctx.fd_orig);

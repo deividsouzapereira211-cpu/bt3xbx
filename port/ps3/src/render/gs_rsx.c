@@ -272,11 +272,8 @@ static void rsx_frame_end(void) {
             rsxDrawIndexArray(sCtx, GCM_TYPE_TRIANGLES, sIboVuOff + d->first * sizeof(uint32_t), d->count, GCM_INDEX_TYPE_32B, GCM_LOCATION_RSX);
         }
     }
-    /* flip via gcmSetWaitFlip */
-    gcmResetFlipStatus();
-    gcmSetFlip(sCtx, (u8)sCurrFb);
-    rsxFlushBuffer(sCtx);
-    gcmSetWaitFlip(sCtx);
+    if (!sFirstFb) { while (gcmGetFlipStatus() != 0) usleep(200); gcmResetFlipStatus(); }
+    if (gcmSetFlip(sCtx, (u8)sCurrFb) == 0) { rsxFlushBuffer(sCtx); gcmSetWaitFlip(sCtx); }
     sCurrFb ^= 1; sFirstFb = 0;
 }
 
@@ -316,6 +313,7 @@ int rsx_init(void) {
     }
     rsx_wait_idle();
     gcmSetFlipMode(GCM_FLIP_VSYNC);
+    gcmResetFlipStatus();
     sColorPitch = sDispW * 4; sDepthPitch = sDispW * 4;
     for (i = 0; i < 2; i++) {
         sColorBuf[i] = (uint32_t *)rsxMemalign(64, sDispH * sColorPitch);
@@ -373,11 +371,8 @@ void Rsx_PresentRaw(void) {
     extern s32 sysUtilCheckCallback(void);
     if (!sCtx) return;
     sysUtilCheckCallback();
-    /* flip via gcmSetWaitFlip */
-    gcmResetFlipStatus();
-    gcmSetFlip(sCtx, (u8)sCurrFb);
-    rsxFlushBuffer(sCtx);
-    gcmSetWaitFlip(sCtx);
+    if (!sFirstFb) { while (gcmGetFlipStatus() != 0) usleep(200); gcmResetFlipStatus(); }
+    if (gcmSetFlip(sCtx, (u8)sCurrFb) == 0) { rsxFlushBuffer(sCtx); gcmSetWaitFlip(sCtx); }
     sCurrFb ^= 1; sFirstFb = 0;
     rsx_set_main_rt(sCurrFb);
     rsxSetColorMask(sCtx, GCM_COLOR_MASK_R | GCM_COLOR_MASK_G | GCM_COLOR_MASK_B | GCM_COLOR_MASK_A);
