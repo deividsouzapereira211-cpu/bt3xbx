@@ -202,7 +202,7 @@ static void conv_fn(uint64_t a) {
 }
 
 static int executar_conversao_x360_ui(const char *origem) {
-    ConvArg arg; sys_ppu_thread_t tid = 0; uint32_t inicio, fim = 0;
+    static ConvArg arg; sys_ppu_thread_t tid = 0; uint32_t inicio, fim = 0;
     if (ps3_caixa("CONVERT ISO", "CONVERT YOUR ORIGINAL USA ISO FOR PS3? IT NEEDS 3 GB OF FREE SPACE. YOUR ORIGINAL WILL BE KEPT.", 1) != 0) return 0;
     Ps3IsoInstalar_Limpar("/dev_hdd0/game/BT3PS3000/USRDIR");
     memset(&arg, 0, sizeof(arg)); snprintf(arg.origem, sizeof(arg.origem), "%s", origem);

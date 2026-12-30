@@ -97,7 +97,7 @@ int __wrap_main(int argc, char **argv) {
     ps3_trace("1. main_ps3 limpo iniciou");
 
     ioPadInit(7);
-    Ps3_IniciarWatchdog();
+    /* Watchdog removido - livre igual ao Xbox 360 */
 
     setenv("BT3_GS", "gpu", 1);
     setenv("BT3_VU1", "1", 1);
