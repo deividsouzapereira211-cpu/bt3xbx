@@ -247,6 +247,10 @@ int IsoPs3_Preparar(void) {
     for (i = 0; i < 4; i++) {
         if (stat(origens[i], &st) == 0) return executar_conversao_x360_ui(origens[i]) && abrir_iso_convertida(PS3_ISO_DESTINO);
     }
-    ps3_caixa("ISO NOT FOUND", "NO ISO FOUND. COPY YOUR ORIGINAL USA SLUS-21678 ISO AS BT3.ISO TO USRDIR OR USB000.", 0);
+    {
+        char st_msg[256];
+        ps3_autoteste_conversor(st_msg, sizeof(st_msg));
+        ps3_caixa("ISO NOT FOUND - SELF-TEST", st_msg, 0);
+    }
     return 0;
 }
