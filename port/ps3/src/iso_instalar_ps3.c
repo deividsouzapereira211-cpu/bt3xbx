@@ -7,11 +7,16 @@
 #include <sys/memory.h>
 #include <time.h>
 #include <lv2/sysfs.h>
+#include <ppu-lv2.h>
+static int ps3_lv2_rename(const char *src, const char *dst) {
+    lv2syscall2(812, (u64)(uintptr_t)src, (u64)(uintptr_t)dst);
+    return_to_user_prog(int);
+}
 #include "iso_conv.h"
 #include "iso_selo.h"
 #include "iso_instalar_ps3.h"
 
-#define MAX_META 16
+#define MAX_META 256
 typedef struct {
     conv_u32 pos;
     unsigned n;
@@ -77,7 +82,7 @@ static int ps3_ler(void *ctx, int ler_origem, conv_u32 pos_bytes, void *buf, uns
                 return 1;
             }
         }
-        if (c->nmeta == MAX_META || tam_bytes > 1024U * 1024U) return 0;
+        if (c->nmeta == MAX_META || tam_bytes > 16U * 1024U * 1024U) return 0;
         m = &c->meta[c->nmeta];
         m->buf = (conv_u8 *)malloc(tam_bytes);
         if (!m->buf) return 0;
@@ -198,7 +203,7 @@ static int ps3_publicar(void *ctx) {
     if (c->fd_orig >= 0) { sysFsClose(c->fd_orig); c->fd_orig = -1; }
     if (c->fd_tmp >= 0) { sysFsClose(c->fd_tmp); c->fd_tmp = -1; }
     sysFsUnlink(c->path_dst);
-    return rename(c->path_tmp, c->path_dst) == 0;
+    int rr = ps3_lv2_rename(c->path_tmp, c->path_dst); if (rr != 0) hw_err("sysLv2FsRename", rr, 0, 0); return rr == 0;
 }
 
 static void ps3_descartar(void *ctx) {

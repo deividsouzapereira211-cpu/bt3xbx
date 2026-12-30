@@ -5,6 +5,9 @@
 #include <sys/thread.h>
 #include <sys/stat.h>
 #include <sys/process.h>
+#include <sys/memory.h>
+#include <sys/systime.h>
+#include <lv2/sysfs.h>
 #include <sysmodule/sysmodule.h>
 #include <sysutil/sysutil.h>
 #include <io/pad.h>
@@ -112,6 +115,46 @@ int __wrap_main(int argc, char **argv) {
         return 0;
     }
     ps3_trace("2. RSX 720p inicializado");
+    {
+        FILE *hf = fopen("/dev_hdd0/game/BT3PS3000/USRDIR/hardware_real_ps3.log", "w");
+        if (hf) {
+            u32 minfo[2] = {0, 0}, bsz = 0, tid = 0;
+            u64 fb = 0, got = 0, put = 0, isz = 0;
+            int fd = -1, r1, r2, r3, r4, r5, r6, r7;
+            lv2syscall1(352, (u64)(uintptr_t)minfo);
+            r1 = sysFsGetFreeSize("/dev_hdd0", &bsz, &fb);
+            r2 = sysMemoryAllocate(8 * 1024 * 1024, SYS_MEMORY_PAGE_SIZE_64K, &tid);
+            if (r2 == 0) sysMemoryFree(tid);
+            r3 = sysFsOpen("/dev_hdd0/game/BT3PS3000/USRDIR/bt3.iso", SYS_O_RDONLY, &fd, NULL, 0);
+            if (r3 == 0) { sysFsLseek(fd, 0, SEEK_END, &isz); sysFsClose(fd); fd = -1; }
+            sysFsUnlink("/dev_hdd0/game/BT3PS3000/USRDIR/probe_lv2.tmp");
+            r4 = sysFsOpen("/dev_hdd0/game/BT3PS3000/USRDIR/probe_lv2.tmp", SYS_O_WRONLY | SYS_O_CREAT | SYS_O_TRUNC, &fd, NULL, 0);
+            if (r4 == 0) { sysFsClose(fd); fd = -1; }
+            r5 = sysFsOpen("/dev_hdd0/game/BT3PS3000/USRDIR/probe_lv2.tmp", SYS_O_RDWR, &fd, NULL, 0);
+            if (r5 == 0) {
+                char blk[4096]; memset(blk, 0x55, sizeof(blk));
+                r6 = sysFsWrite(fd, blk, sizeof(blk), &put);
+                sysFsClose(fd); fd = -1;
+            } else { r6 = -1; }
+            sysFsUnlink("/dev_hdd0/game/BT3PS3000/USRDIR/probe_lv2.ok");
+            {
+                lv2syscall2(812, (u64)(uintptr_t)"/dev_hdd0/game/BT3PS3000/USRDIR/probe_lv2.tmp",
+                                 (u64)(uintptr_t)"/dev_hdd0/game/BT3PS3000/USRDIR/probe_lv2.ok");
+                r7 = (int)p1;
+            }
+            sysFsUnlink("/dev_hdd0/game/BT3PS3000/USRDIR/probe_lv2.tmp");
+            sysFsUnlink("/dev_hdd0/game/BT3PS3000/USRDIR/probe_lv2.ok");
+            fprintf(hf, "=== VARREDURA TOTAL LV2 (TODAS AS ETAPAS SEM ABORTAR) ===\n");
+            fprintf(hf, "RAM User Total: %u MB | Livre: %u MB\n", minfo[0] >> 20, minfo[1] >> 20);
+            fprintf(hf, "[E1] Espaco /dev_hdd0 : ret=0x%08X (livre=%llu MB)\n", (unsigned)r1, (unsigned long long)(((uint64_t)bsz * fb) >> 20));
+            fprintf(hf, "[E2] Alloc 8MB (64K)  : ret=0x%08X\n", (unsigned)r2);
+            fprintf(hf, "[E3] Open bt3.iso     : ret=0x%08X (bytes=%llu)\n", (unsigned)r3, (unsigned long long)isz);
+            fprintf(hf, "[E4] Create tmp WRONLY: ret=0x%08X\n", (unsigned)r4);
+            fprintf(hf, "[E5] Reopen tmp RDWR  : ret=0x%08X | Write 4KB: ret=0x%08X (put=%llu)\n", (unsigned)r5, (unsigned)r6, (unsigned long long)put);
+            fprintf(hf, "[E6] Syscall 812 Ren  : ret=0x%08X\n", (unsigned)r7);
+            fflush(hf); fclose(hf);
+        }
+    }
 
     if (!IsoPs3_Preparar()) {
         ps3_trace("3. IsoPs3_Preparar encerrado pelo usuario ou sem ISO");
