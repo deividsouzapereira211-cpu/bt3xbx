@@ -234,7 +234,7 @@ static int executar_conversao_x360_ui(const char *origem) {
 }
 
 int IsoPs3_Preparar(void) {
-    struct stat st;
+    sysFSStat st;
     const char *origens[] = {
         "/dev_hdd0/game/BT3PS3000/USRDIR/bt3.iso",
         "/dev_hdd0/PS2ISO/bt3.iso",
@@ -243,9 +243,9 @@ int IsoPs3_Preparar(void) {
     };
     int i;
     if (abrir_iso_convertida(PS3_ISO_DESTINO)) return 1;
-    if (stat("/dev_hdd0/game/BT3PS3000/USRDIR/data/BIN/DBZP.BIN", &st) == 0) return 1;
+    if (sysFsStat("/dev_hdd0/game/BT3PS3000/USRDIR/data/BIN/DBZP.BIN", &st) == 0) return 1;
     for (i = 0; i < 4; i++) {
-        if (stat(origens[i], &st) == 0) return executar_conversao_x360_ui(origens[i]) && abrir_iso_convertida(PS3_ISO_DESTINO);
+        if (sysFsStat(origens[i], &st) == 0) return executar_conversao_x360_ui(origens[i]) && abrir_iso_convertida(PS3_ISO_DESTINO);
     }
     {
         char st_msg[256];
