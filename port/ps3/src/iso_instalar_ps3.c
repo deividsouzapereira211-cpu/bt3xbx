@@ -138,10 +138,12 @@ static void ps3_hash_saida(void *ctx, conv_u8 out[32]) {
 }
 
 static void *ps3_alocar(unsigned n) {
-    u32 id = 0;
+    sys_mem_addr_t addr32 = 0;
     size_t sz = (n ? (size_t)n : 65536u);
     sz = (sz + 65535u) & ~65535u;
-    if (sysMemoryAllocate(sz, SYS_MEMORY_PAGE_SIZE_64K, &id) == 0) return (void *)(uintptr_t)id;
+    int rc = sysMemoryAllocate(sz, SYS_MEMORY_PAGE_SIZE_64K, &addr32);
+    if (rc == 0) return (void *)(uintptr_t)addr32;
+    hw_err("ps3_alocar_lv2", rc, (u64)sz, 0);
     return memalign(128, n ? n : 128);
 }
 static void ps3_liberar(void *p) {
