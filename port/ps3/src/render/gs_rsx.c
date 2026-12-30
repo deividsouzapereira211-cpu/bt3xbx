@@ -375,7 +375,7 @@ void Rsx_PresentRaw(void) {
     extern s32 sysUtilCheckCallback(void);
     if (!sCtx) return;
     sysUtilCheckCallback();
-    if (!sFirstFb) { while (gcmGetFlipStatus() != 0) usleep(500); }
+    /* flip sincronizado via gcmSetWaitFlip */
     gcmResetFlipStatus();
     gcmSetFlip(sCtx, (u8)sCurrFb);
     rsxFlushBuffer(sCtx);

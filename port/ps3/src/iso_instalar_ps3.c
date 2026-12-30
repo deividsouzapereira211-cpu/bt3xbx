@@ -7,6 +7,7 @@
 #include <time.h>
 #include <lv2/sysfs.h>
 #include "iso_conv.h"
+#include "iso_selo.h"
 #include "iso_instalar_ps3.h"
 
 #define MAX_META 16
@@ -45,7 +46,7 @@ static void ps3_categorias(void *ctx, const IcContas *c) {
 
 static int ps3_tamanho(void *ctx, int ler_origem, conv_u32 *bytes_out) {
     InstalarPs3 *c = (InstalarPs3 *)ctx;
-    int fd = ler_origem ? c->fd_orig : c->fd_tmp;
+    int fd = ler_origem ? c->fd_tmp : c->fd_orig;
     uint64_t end_pos = 0, cur_pos = 0;
     if (fd < 0) return 0;
     if (sysFsLseek(fd, 0, SEEK_END, &end_pos) != 0) return 0;
@@ -56,7 +57,7 @@ static int ps3_tamanho(void *ctx, int ler_origem, conv_u32 *bytes_out) {
 }
 
 static int ler_direto(InstalarPs3 *c, int ler_origem, conv_u32 pos_bytes, void *buf, unsigned tam_bytes) {
-    int fd = ler_origem ? c->fd_orig : c->fd_tmp;
+    int fd = ler_origem ? c->fd_tmp : c->fd_orig;
     uint64_t pos = 0, got = 0;
     if (fd < 0 || sysFsLseek(fd, (int64_t)(uint64_t)pos_bytes, SEEK_SET, &pos) != 0) return 0;
     return (sysFsRead(fd, buf, (uint64_t)tam_bytes, &got) == 0 && got == (uint64_t)tam_bytes);
@@ -175,7 +176,7 @@ static int ps3_conferir_indices(void *ctx, conv_u32 *relidos) {
         unsigned p = 0;
         while (p < m->n) {
             unsigned z = (m->n - p > sizeof(buf)) ? sizeof(buf) : (m->n - p);
-            if (!ler_direto(c, 1, m->pos + p, buf, z) || memcmp(buf, m->buf + p, z) != 0) return 0;
+            if (!ler_direto(c, 0, m->pos + p, buf, z) || memcmp(buf, m->buf + p, z) != 0) return 0;
             p += z;
             if (relidos) *relidos += z;
         }
@@ -208,7 +209,7 @@ int Ps3IsoInstalar_Limpar(const char *dir_base) {
 int Ps3IsoInstalar_Executar(const char *origem, const char *dir_base, char *erro_out, unsigned int erro_tam) {
     InstalarPs3 ctx;
     IsoConvIO io;
-    conv_u8 selo[IC_MARCA_TAM];
+    
     const char *base = dir_base ? dir_base : "/dev_hdd0/game/BT3PS3000/USRDIR";
     unsigned i;
     int r;
@@ -251,10 +252,9 @@ int Ps3IsoInstalar_Executar(const char *origem, const char *dir_base, char *erro
     io.progresso = ps3_progresso;
     io.categorias = ps3_categorias;
 
-    memset(selo, 0, sizeof(selo));
-    memcpy(selo, "BT3X360-ISO", 11);
+    
 
-    r = IsoConv_Executar(&io, selo, erro_out, erro_tam);
+    r = IsoConv_Executar(&io, sIsoSelo, erro_out, erro_tam);
     for (i = 0; i < ctx.nmeta; i++) free(ctx.meta[i].buf);
     if (ctx.fd_orig >= 0) sysFsClose(ctx.fd_orig);
     if (ctx.fd_tmp >= 0) sysFsClose(ctx.fd_tmp);
