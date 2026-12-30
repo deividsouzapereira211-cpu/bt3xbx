@@ -155,14 +155,17 @@ static int ps3_espaco(void *ctx) {
     InstalarPs3 *c = (InstalarPs3 *)ctx;
     uint32_t bsz = 0;
     uint64_t free_b = 0;
-    if (sysFsGetFreeSize(c->dir_base, &bsz, &free_b) != 0) return 1;
+    if (sysFsGetFreeSize("/dev_hdd0", &bsz, &free_b) != 0) return 1;
     return ((uint64_t)bsz * free_b) >= 3221225472ULL;
 }
 
 static int ps3_iniciar(void *ctx) {
     InstalarPs3 *c = (InstalarPs3 *)ctx;
     sysFsUnlink(c->path_tmp);
-    if (sysFsOpen(c->path_tmp, SYS_O_RDWR | SYS_O_CREAT | SYS_O_TRUNC, &c->fd_tmp, NULL, 0) != 0) return 0;
+    if (sysFsOpen(c->path_tmp, SYS_O_WRONLY | SYS_O_CREAT | SYS_O_TRUNC, &c->fd_tmp, NULL, 0) != 0) return 0;
+    sysFsClose(c->fd_tmp);
+    c->fd_tmp = -1;
+    if (sysFsOpen(c->path_tmp, SYS_O_RDWR, &c->fd_tmp, NULL, 0) != 0) return 0;
     c->fluxo = 1;
     return 1;
 }
@@ -192,6 +195,7 @@ static int ps3_conferir_indices(void *ctx, conv_u32 *relidos) {
 
 static int ps3_publicar(void *ctx) {
     InstalarPs3 *c = (InstalarPs3 *)ctx;
+    if (c->fd_orig >= 0) { sysFsClose(c->fd_orig); c->fd_orig = -1; }
     if (c->fd_tmp >= 0) { sysFsClose(c->fd_tmp); c->fd_tmp = -1; }
     sysFsUnlink(c->path_dst);
     return rename(c->path_tmp, c->path_dst) == 0;
