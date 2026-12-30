@@ -145,9 +145,8 @@ static void ps3_liberar(void *p) {
     free(p);
 }
 
-static conv_u32 ps3_relogio(void *ctx) {
+static conv_u32 ps3_relogio(void) {
     u64 sec = 0, nsec = 0;
-    (void)ctx;
     sysGetCurrentTime(&sec, &nsec);
     return (conv_u32)(sec * 1000ULL + (nsec / 1000000ULL));
 }
