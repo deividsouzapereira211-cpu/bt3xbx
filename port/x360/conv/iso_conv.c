@@ -242,8 +242,11 @@ int IsoConv_Executar(IsoConvIO *io, const conv_u8 selo[IC_MARCA_TAM], char *erro
     e = (Entrada *)malloc(MAX_ENTRADAS * sizeof(*e));
     v = (Peca *)malloc(MAX_PECAS * sizeof(*v));
     l = (Lote *)malloc(MAX_PECAS * sizeof(*l));
-    if (!buf[0] || !buf[1] || !buf[2] || !feito || !e || !v || !l)
+    if (!buf[0] || !buf[1] || !buf[2] || !feito || !e || !v || !l) {
+        sprintf(detalhe, "RAM: b0=%p b1=%p b2=%p ft=%p e=%p v=%p l=%p", (void*)buf[0], (void*)buf[1], (void*)buf[2], (void*)feito, (void*)e, (void*)v, (void*)l);
+        msg = detalhe;
         goto fim;
+    }
     IsoContas_Iniciar(&contas);
     progresso(io, IC_IDENTIFICAR, 0, total);
     r = IC_ORIGEM;
