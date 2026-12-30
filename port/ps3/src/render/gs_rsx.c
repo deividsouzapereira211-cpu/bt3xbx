@@ -17,7 +17,7 @@
 #include "gs_fp.h"
 
 #define GCM_LABEL_INDEX 255
-#define HOST_BUF_SIZE (4 * 1024 * 1024)
+#define HOST_BUF_SIZE (16 * 1024 * 1024)
 #define MAX_RSX_TEX 2048
 #define MAX_RSX_PIPES 1024
 
@@ -272,7 +272,7 @@ static void rsx_frame_end(void) {
             rsxDrawIndexArray(sCtx, GCM_TYPE_TRIANGLES, sIboVuOff + d->first * sizeof(uint32_t), d->count, GCM_INDEX_TYPE_32B, GCM_LOCATION_RSX);
         }
     }
-    if (!sFirstFb) { while (gcmGetFlipStatus() != 0) usleep(200); }
+    /* flip via gcmSetWaitFlip */
     gcmResetFlipStatus();
     gcmSetFlip(sCtx, (u8)sCurrFb);
     rsxFlushBuffer(sCtx);
@@ -292,14 +292,12 @@ int rsx_init(void) {
     uint32_t fpSize = 0, vpSize = 0; uint8_t whitePx[16]; int i;
     u32 hostMemId = 0;
 
-    rsx_log("rsx_init: alocando 4MB via sysMemoryAllocate");
+    rsx_log("rsx_init: alocando 16MB via sysMemoryAllocate (1M pages)");
     if (sysMemoryAllocate(HOST_BUF_SIZE, SYS_MEMORY_PAGE_SIZE_1M, &hostMemId) != 0) {
-        rsx_log("rsx_init: sysMemoryAllocate falhou, tentando memalign");
-        sHostAddr = memalign(1048576, HOST_BUF_SIZE);
-    } else {
-        sHostAddr = (void *)(uintptr_t)hostMemId;
+        rsx_log("rsx_init: FALHA sysMemoryAllocate");
+        return 0;
     }
-    if (!sHostAddr) { rsx_log("rsx_init: FALHA sHostAddr NULL"); return 0; }
+    sHostAddr = (void *)(uintptr_t)hostMemId;
 
     rsx_log("rsx_init: chamando rsxInit");
     rsxInit(&sCtx, 0x100000, HOST_BUF_SIZE, sHostAddr);
@@ -375,7 +373,7 @@ void Rsx_PresentRaw(void) {
     extern s32 sysUtilCheckCallback(void);
     if (!sCtx) return;
     sysUtilCheckCallback();
-    /* flip sincronizado via gcmSetWaitFlip */
+    /* flip via gcmSetWaitFlip */
     gcmResetFlipStatus();
     gcmSetFlip(sCtx, (u8)sCurrFb);
     rsxFlushBuffer(sCtx);

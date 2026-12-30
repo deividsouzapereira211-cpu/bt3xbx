@@ -9,7 +9,7 @@
 #include <sysutil/sysutil.h>
 #include <io/pad.h>
 
-SYS_PROCESS_PARAM(1001, 0x100000);
+SYS_PROCESS_PARAM(1001, 0x800000);
 
 extern int __real_main(int argc, char **argv);
 extern int IsoPs3_Preparar(void);
